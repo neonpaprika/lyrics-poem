@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>행간 — 노래의 행간을 시로</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+  <header class="wrap" style="padding-top: 28px; padding-bottom: 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px">
+    <a href="/" class="logo" style="font-size: 24px">행간</a>
+    <nav style="display: flex; gap: 28px; font-size: 15px">
+      <a href="#how" style="color: var(--ink-2); text-decoration: none">만드는 방식</a>
+      <a href="#recent" style="color: var(--ink-2); text-decoration: none">최근의 시</a>
+    </nav>
+  </header>
+
+  <section class="hero wrap">
+    <p class="eyebrow">사람들이 읽어낸 노래의 행간</p>
+    <h1>노래 한 곡에 남겨진 수백 개의 해석을, 한 편의 시로.</h1>
+    <p class="lead">곡 이름을 검색하면 유튜브 댓글 속 해석을 모아 정리하고, 그 해석을 바탕으로 노래 속 화자의 목소리로 시를 씁니다.</p>
+    <form action="/song" method="get">
+      <label for="q" class="sr-only">곡 이름 검색</label>
+      <div class="search">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6E6A61" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <input id="q" name="q" type="text" placeholder="가수 - 곡 이름 (예: 한로로 - 입춘)" required autocomplete="off">
+      </div>
+      <button class="btn" type="submit">시 짓기</button>
+    </form>
+    <div class="examples" id="examples" hidden><span>지어진 시</span></div>
+  </section>
+
+  <section id="how" class="band">
+    <div class="wrap" style="padding-top: 72px; padding-bottom: 72px; display: flex; flex-direction: column; gap: 40px">
+      <h2 class="sec">시가 만들어지는 방식</h2>
+      <div class="steps">
+        <div class="step"><span class="n">01</span><h3>댓글을 모읍니다</h3><p>곡의 유튜브 영상에서 공감을 많이 받은 댓글 200개를 가져옵니다.</p></div>
+        <div class="step"><span class="n">02</span><h3>해석만 골라 정리합니다</h3><p>잡담은 걸러내고, 가사를 읽어낸 댓글을 주제별로 묶습니다.</p></div>
+        <div class="step"><span class="n">03</span><h3>화자의 목소리로 씁니다</h3><p>모인 해석을 바탕으로, 노래 속 화자가 되어 새로운 시를 한 편 씁니다.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="recent" class="wrap" style="padding-top: 72px; padding-bottom: 96px; display: flex; flex-direction: column; gap: 32px">
+    <h2 class="sec">최근에 지어진 시</h2>
+    <div class="cards" id="cards"><p class="empty">아직 지어진 시가 없어요. 첫 곡을 검색해 보세요.</p></div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <span>행간의 시는 청취자들의 해석을 바탕으로 AI가 쓴 창작물이며, 가수나 작사가의 말이 아닙니다.</span>
+      <span>댓글 출처: YouTube</span>
+    </div>
+  </footer>
+
+<script>
+fetch("/api/recent").then(r => r.json()).then(list => {
+  if (!list.length) return;
+  const cards = document.getElementById("cards");
+  const ex = document.getElementById("examples");
+  cards.innerHTML = "";
+  list.forEach((s, i) => {
+    const href = "/song?q=" + encodeURIComponent(s.query);
+    const [artist, title] = s.query.includes(" - ") ? s.query.split(" - ", 2) : ["", s.query];
+
+    const a = document.createElement("a");
+    a.className = "card"; a.href = href;
+    const p = document.createElement("p"); p.className = "ex"; p.textContent = s.excerpt;
+    const meta = document.createElement("div"); meta.className = "meta";
+    const t = document.createElement("span"); t.style.fontWeight = "600"; t.textContent = `《${s.title}》 · ${title}`;
+    const m = document.createElement("span"); m.textContent = `${artist ? artist + " · " : ""}해석 ${s.interpretation_count ?? "?"}개에서`;
+    meta.append(t, m); a.append(p, meta); cards.append(a);
+
+    if (i < 4) {
+      const c = document.createElement("a");
+      c.className = "chip"; c.href = href; c.textContent = s.query;
+      ex.append(c);
+    }
+  });
+  ex.hidden = false;
+}).catch(() => {});
+</script>
+</body>
+</html>

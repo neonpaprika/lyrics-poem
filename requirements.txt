@@ -1,0 +1,6 @@
+flask
+gunicorn
+google-genai
+anthropic
+requests
+python-dotenv

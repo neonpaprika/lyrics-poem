@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>행간</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <a href="/" class="logo">행간</a>
+      <form action="/song" method="get">
+        <label for="q" class="sr-only">곡 이름 검색</label>
+        <div class="search">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6E6A61" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+          <input id="q" name="q" type="text" required autocomplete="off">
+        </div>
+      </form>
+    </div>
+  </header>
+
+  <!-- 로딩 -->
+  <section class="state" id="loading">
+    <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h2 id="loadingMsg">댓글을 모으고 있어요</h2>
+    <p>처음 검색하는 곡은 1분 정도 걸려요. 한 번 지은 시는 저장돼서 다음엔 바로 열려요.</p>
+  </section>
+
+  <!-- 에러 -->
+  <section class="state" id="error" hidden>
+    <h2>시를 짓지 못했어요</h2>
+    <p id="errorMsg"></p>
+    <a class="ghost" href="/">처음으로</a>
+  </section>
+
+  <!-- 결과 -->
+  <div id="result" hidden>
+    <section class="wrap songhead">
+      <div>
+        <span class="artist" id="artist"></span>
+        <h1 id="title"></h1>
+        <p id="stat"></p>
+      </div>
+      <a class="ghost" id="videoLink" target="_blank" rel="noopener">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"></path><path d="M20 4l-9 9"></path><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg>
+        <span id="videoTitle">원본 영상 보기</span>
+      </a>
+    </section>
+
+    <main class="wrap cols">
+      <section class="readings">
+        <div class="head">
+          <h2>사람들이 읽어낸 것들</h2>
+          <span>공감 순</span>
+        </div>
+        <div id="themes" style="display: flex; flex-direction: column; gap: 32px"></div>
+      </section>
+
+      <aside class="poem">
+        <div>
+          <span class="lab">노래 속 화자의 목소리로</span>
+          <h2 id="poemTitle"></h2>
+        </div>
+        <div class="body" id="poemBody"></div>
+        <p class="thin" id="thin" hidden>해석 댓글이 많지 않아서, 몇 사람의 해석에 크게 기대어 쓴 시예요.</p>
+        <div class="actions">
+          <button class="primary" type="button" id="again">다시 짓기</button>
+          <button class="secondary" type="button" id="copy">링크 복사</button>
+        </div>
+        <p class="note" id="note"></p>
+      </aside>
+    </main>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search).get("q") || "";
+$("q").value = q;
+document.title = q ? `${q} — 행간` : "행간";
+
+const steps = ["댓글을 모으고 있어요", "해석만 골라내고 있어요", "주제별로 묶고 있어요", "화자의 목소리로 시를 쓰고 있어요"];
+let timer;
+function startLoading() {
+  let i = 0;
+  $("loading").hidden = false; $("result").hidden = true; $("error").hidden = true;
+  $("loadingMsg").textContent = steps[0];
+  clearInterval(timer);
+  timer = setInterval(() => { i = Math.min(i + 1, steps.length - 1); $("loadingMsg").textContent = steps[i]; }, 12000);
+}
+
+function fmt(n) {
+  if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, "") + "만";
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "천";
+  return String(n);
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;   // textContent: 댓글 속 HTML이 실행되지 않게
+  return e;
+}
+
+function render(d) {
+  const [artist, title] = d.query.includes(" - ") ? d.query.split(" - ", 2) : ["", d.query];
+  $("artist").textContent = artist;
+  $("title").textContent = title;
+  $("stat").textContent = `유튜브 댓글 ${d.comment_total}개 중 해석 ${d.interpretation_count ?? "?"}개를 골라 정리했어요`;
+  if (d.video && d.video.video_id && d.video.video_id !== "SAMPLE") {
+    $("videoLink").href = "https://www.youtube.com/watch?v=" + d.video.video_id;
+    $("videoLink").hidden = false;
+  } else {
+    $("videoLink").hidden = true;
+  }
+
+  const box = $("themes");
+  box.innerHTML = "";
+  (d.themes || []).forEach(t => {
+    const art = el("article", "theme");
+    const head = el("div", "t");
+    head.append(el("h3", null, t.title), el("span", "badge", `해석 ${t.count ?? "?"}개`));
+    art.append(head, el("p", "sum", t.summary));
+    (t.quotes || []).forEach(c => {
+      const bq = el("blockquote", "quote");
+      bq.append(el("p", null, c.text), el("footer", null, `${c.author || "익명"} · 공감 ${fmt(c.likes || 0)}`));
+      art.append(bq);
+    });
+    box.append(art);
+  });
+
+  $("poemTitle").textContent = d.poem.title;
+  // 한 행씩 넣어서, 화면이 좁아 줄이 넘어가도 같은 행인 게 보이게(내어쓰기)
+  const body = $("poemBody");
+  body.innerHTML = "";
+  d.poem.poem.split("\n").forEach(line => {
+    body.append(line.trim() ? el("span", "line", line) : el("span", "gap"));
+  });
+  $("note").textContent = `청취자 해석 ${d.interpretation_count ?? ""}개를 바탕으로 AI가 쓴 시예요. 가수나 작사가의 말이 아니에요.`;
+  $("thin").hidden = !(d.interpretation_count < 8);
+
+  clearInterval(timer);
+  $("loading").hidden = true; $("error").hidden = true; $("result").hidden = false;
+}
+
+function showError(msg) {
+  clearInterval(timer);
+  $("errorMsg").textContent = msg;
+  $("loading").hidden = true; $("result").hidden = true; $("error").hidden = false;
+}
+
+async function load(again) {
+  if (!q) { location.href = "/"; return; }
+  startLoading();
+  try {
+    // 1) 시 짓기 요청 → 이미 지은 곡이면 바로 결과, 아니면 작업 번호
+    let r = await fetch("/api/poem", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ q, again: !!again }),
+    });
+    let d = await r.json();
+    if (!r.ok) throw new Error(d.error || "알 수 없는 오류");
+
+    // 2) 다 될 때까지 2초마다 물어보기 (최대 5분)
+    const started = Date.now();
+    while (d.status === "running") {
+      if (Date.now() - started > 300000) throw new Error("시간이 너무 오래 걸려요. 잠시 뒤 다시 시도해 주세요.");
+      await new Promise(res => setTimeout(res, 2000));
+      r = await fetch("/api/job/" + encodeURIComponent(d.job || ""));
+      const s = await r.json();
+      if (!r.ok || s.status === "error") throw new Error(s.error || "알 수 없는 오류");
+      d = { ...s, job: d.job };
+    }
+    render(d.result);
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+$("again").onclick = () => load(true);
+$("copy").onclick = () => {
+  navigator.clipboard.writeText(location.href).then(() => {
+    $("copy").textContent = "복사했어요";
+    setTimeout(() => $("copy").textContent = "링크 복사", 1500);
+  });
+};
+load(false);
+</script>
+</body>
+</html>
