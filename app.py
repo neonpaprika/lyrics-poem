@@ -102,7 +102,7 @@ _jobs: dict[str, dict] = {}   # key → {"status": running|done|error, "result"|
 
 
 def public(result: dict) -> dict:
-    keep = ["query", "video", "comment_total", "interpretation_count", "themes", "poem", "note"]
+    keep = ["query", "video", "videos", "comment_total", "interpretation_count", "themes", "poem", "note"]
     return {k: result.get(k) for k in keep}
 
 
@@ -110,9 +110,11 @@ def cache_path(q: str) -> Path:
     return pp.RESULTS_DIR / f"{pp.slug(q)}.json"
 
 
-def _work(key: str, q: str, again: bool):
+def _work(key: str, q: str, again: bool, regather: bool = False):
     try:
-        if again:  # 다시 짓기: 댓글·해석은 그대로, 시만 새로
+        if regather:  # 예전(영상 1개) 결과를 여러 영상 방식으로 새로
+            result = pp.run(q, refresh=True)
+        elif again:  # 다시 짓기: 댓글·해석은 그대로, 시만 새로
             result = json.loads(cache_path(q).read_text(encoding="utf-8"))
             result["poem"] = pp.write_poem(q, result["themes"], result.get("comments_used", []),
                                            voices=result.get("voices"))
@@ -132,14 +134,15 @@ def start_poem():
     body = request.get_json(silent=True) or {}
     q = (body.get("q") or "").strip()[:100]
     again = bool(body.get("again"))
+    regather = bool(body.get("regather"))
     if not q:
         return jsonify(error="곡 이름을 입력해 주세요."), 400
 
     # 이미 지은 곡이면 바로 돌려줌 (제한에 안 셈)
-    if not again and cache_path(q).exists():
+    if not again and not regather and cache_path(q).exists():
         return jsonify(status="done", result=public(json.loads(cache_path(q).read_text(encoding="utf-8"))))
 
-    key = pp.slug(q) + (":again" if again else "")
+    key = pp.slug(q) + (":regather" if regather else ":again" if again else "")
     job = _jobs.get(key)
     if job and job["status"] == "running":     # 누가 이미 짓는 중이면 그걸 기다림
         return jsonify(status="running", job=key)
@@ -152,7 +155,7 @@ def start_poem():
         return jsonify(error=blocked), 429
 
     _jobs[key] = {"status": "running", "t": time.time()}
-    threading.Thread(target=_work, args=(key, q, again), daemon=True).start()
+    threading.Thread(target=_work, args=(key, q, again, regather), daemon=True).start()
     return jsonify(status="running", job=key)
 
 

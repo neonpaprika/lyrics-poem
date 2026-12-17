@@ -111,3 +111,9 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 .poem .body { white-space: normal; display: flex; flex-direction: column; }
 .poem .body .line { padding-left: 1.2em; text-indent: -1.2em; }
 .poem .body .gap { height: 1.2em; }
+
+.sources { margin-top: 18px; display: flex; flex-direction: column; gap: 6px; max-width: 640px; }
+.sources .lab { font-size: 13px; color: var(--ink-3); }
+.sources .src { font-size: 14px; color: var(--ink-2); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sources .src::before { content: "↗ "; color: var(--accent); }
+.sources .src:hover { color: var(--accent); }

@@ -43,6 +43,7 @@
         <span class="artist" id="artist"></span>
         <h1 id="title"></h1>
         <p id="stat"></p>
+        <div class="sources" id="sources" hidden></div>
       </div>
       <a class="ghost" id="videoLink" target="_blank" rel="noopener">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"></path><path d="M20 4l-9 9"></path><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg>
@@ -69,6 +70,7 @@
         <div class="actions">
           <button class="primary" type="button" id="again">다시 짓기</button>
           <button class="secondary" type="button" id="copy">링크 복사</button>
+          <button class="secondary" type="button" id="regather" hidden>여러 영상에서 다시 모으기</button>
         </div>
         <p class="note" id="note"></p>
       </aside>
@@ -108,11 +110,27 @@ function render(d) {
   const [artist, title] = d.query.includes(" - ") ? d.query.split(" - ", 2) : ["", d.query];
   $("artist").textContent = artist;
   $("title").textContent = title;
-  $("stat").textContent = `유튜브 댓글 ${d.comment_total}개 중 해석 ${d.interpretation_count ?? "?"}개를 골라 정리했어요`;
-  if (d.video && d.video.video_id && d.video.video_id !== "SAMPLE") {
+  $("stat").textContent = `유튜브 ${(d.videos || []).length > 1 ? "영상 " + d.videos.length + "개의 " : ""}댓글 ${d.comment_total}개 중 해석 ${d.interpretation_count ?? "?"}개를 골라 정리했어요`;
+  // 댓글을 모은 영상들 (새 방식). 예전 결과는 영상 하나라 오른쪽 버튼만 보여줌
+  const src = $("sources");
+  src.innerHTML = "";
+  const vids = (d.videos || []).filter(v => v.video_id && v.video_id !== "SAMPLE");
+  if (vids.length > 1) {
+    src.append(el("span", "lab", "댓글을 모은 영상"));
+    vids.forEach(v => {
+      const a = el("a", "src", v.title);
+      a.href = "https://www.youtube.com/watch?v=" + v.video_id;
+      a.target = "_blank"; a.rel = "noopener";
+      src.append(a);
+    });
+    src.hidden = false;
+    $("videoLink").hidden = true;
+  } else if (d.video && d.video.video_id && d.video.video_id !== "SAMPLE") {
     $("videoLink").href = "https://www.youtube.com/watch?v=" + d.video.video_id;
     $("videoLink").hidden = false;
+    src.hidden = true;
   } else {
+    src.hidden = true;
     $("videoLink").hidden = true;
   }
 
@@ -140,6 +158,8 @@ function render(d) {
   });
   $("note").textContent = `청취자 해석 ${d.interpretation_count ?? ""}개를 바탕으로 AI가 쓴 시예요. 가수나 작사가의 말이 아니에요.`;
   $("thin").hidden = !(d.interpretation_count < 8);
+  // 예전 방식(영상 1개)으로 지은 결과면 새 방식으로 다시 모을 수 있게
+  $("regather").hidden = !(vids.length <= 1 && d.video && d.video.video_id !== "SAMPLE");
 
   clearInterval(timer);
   $("loading").hidden = true; $("error").hidden = true; $("result").hidden = false;
@@ -151,14 +171,14 @@ function showError(msg) {
   $("loading").hidden = true; $("result").hidden = true; $("error").hidden = false;
 }
 
-async function load(again) {
+async function load(again, regather) {
   if (!q) { location.href = "/"; return; }
   startLoading();
   try {
     // 1) 시 짓기 요청 → 이미 지은 곡이면 바로 결과, 아니면 작업 번호
     let r = await fetch("/api/poem", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ q, again: !!again }),
+      body: JSON.stringify({ q, again: !!again, regather: !!regather }),
     });
     let d = await r.json();
     if (!r.ok) throw new Error(d.error || "알 수 없는 오류");
@@ -180,6 +200,7 @@ async function load(again) {
 }
 
 $("again").onclick = () => load(true);
+$("regather").onclick = () => load(false, true);
 $("copy").onclick = () => {
   navigator.clipboard.writeText(location.href).then(() => {
     $("copy").textContent = "복사했어요";
